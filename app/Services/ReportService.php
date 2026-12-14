@@ -344,9 +344,16 @@ class ReportService
 
             foreach ($ids as $id) {
                 $user = $this->bitrix24->getUserInfo((int)$id);
-                if ($user) {
-                    $recipients[] = $user;
+                if (!$user) {
+                    continue;
                 }
+
+                if (!in_array($user['ACTIVE'] ?? null, [true, 1, '1', 'Y'], true)) {
+                    $this->logger->warning("Skipping additional recipient {$id}: inactive or unknown status");
+                    continue;
+                }
+
+                $recipients[] = $user;
             }
 
             $this->logger->info("Found " . count($recipients) . " additional recipients");
