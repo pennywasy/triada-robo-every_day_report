@@ -1,28 +1,21 @@
-FROM alpine:3.20
+FROM php:8.3.36-fpm-alpine
 
-# Install dependencies
+# Install dependencies (PHP и большинство расширений уже есть в официальном образе: php -m)
 RUN apk add --no-cache \
-    php83 \
-    php83-fpm \
-    php83-pdo \
-    php83-pdo_mysql \
-    php83-pdo_sqlite \
-    php83-curl \
-    php83-openssl \
-    php83-mbstring \
-    php83-tokenizer \
-    php83-xml \
-    php83-fileinfo \
-    php83-ctype \
-    php83-session \
-    php83-dom \
-    php83-simplexml \
-    composer \
     nginx \
     supervisor \
     curl \
     bash \
     dcron
+
+RUN docker-php-ext-install pdo_mysql \
+    && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+
+# PHP2Shell (CVE-2026-109618/109619): вектор атаки — session.upload_progress, приложению он не нужен
+RUN echo "session.upload_progress.enabled=0" > "$PHP_INI_DIR/conf.d/zz-hardening.ini"
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+ENV COMPOSER_ALLOW_SUPERUSER=1
 
 # Create app directory
 WORKDIR /app
@@ -40,16 +33,14 @@ RUN mkdir -p /var/log/supervisor \
     && mkdir -p /app/storage/logs \
     && chmod -R 777 /app/storage
 
-# Setup PHP-FPM
-RUN mkdir -p /run/php-fpm83 && \
-    chown -R nobody:nobody /app
+RUN chown -R nobody:nobody /app
 
 # Copy nginx configuration
 COPY docker/nginx.conf /etc/nginx/nginx.conf
 COPY docker/default.conf /etc/nginx/conf.d/default.conf
 
-# Copy PHP-FPM configuration
-COPY docker/www.conf /etc/php83/php-fpm.d/www.conf
+# Copy PHP-FPM configuration (официальный образ; listen = 127.0.0.1:9000 задаёт этот файл)
+COPY docker/www.conf /usr/local/etc/php-fpm.d/www.conf
 
 # Copy supervisor configuration
 COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
